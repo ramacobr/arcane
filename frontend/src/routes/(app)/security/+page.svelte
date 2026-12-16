@@ -55,6 +55,7 @@
 
 	import SecurityOverview from './components/security-overview.svelte';
 	import SecurityPatchTable from './components/security-patch-table.svelte';
+	import SecurityUnfixedHighlight from './components/security-unfixed-highlight.svelte';
 	import SecurityVulnerabilityTable from './components/security-vulnerability-table.svelte';
 
 	let { data } = $props();
@@ -76,6 +77,7 @@
 	let selectedVulnerabilityIds = $state<string[]>([]);
 	let showIgnored = $state(false);
 	let fixAvailable = $state(false);
+	let unfixed = $state(false);
 	const ignoreUnfixed = createQueries(() => ({
 		queries: vulnerabilityEnvironments().map((env) => ({
 			...publicSettingsQuery(env.id),
@@ -89,7 +91,7 @@
 	}));
 
 	function vulnerabilityRequest(options: SearchPaginationSortRequest): SearchPaginationSortRequest {
-		return mapVulnerabilityRequest(withVulnerabilityToggles(options, { showIgnored, fixAvailable }));
+		return mapVulnerabilityRequest(withVulnerabilityToggles(options, { showIgnored, fixAvailable, unfixed }));
 	}
 
 	const vulnerabilitiesQuery = createQuery(() => {
@@ -108,6 +110,25 @@
 
 	function toggleFixAvailable(next: boolean) {
 		fixAvailable = next;
+		if (next) unfixed = false;
+	}
+
+	function toggleUnfixed(next: boolean) {
+		unfixed = next;
+		if (next) fixAvailable = false;
+		selectedVulnerabilityIds = [];
+		requestOptions = { ...requestOptions, pagination: { ...(requestOptions.pagination ?? { limit: 20 }), page: 1 } };
+	}
+
+	function handleHighlightToggle() {
+		if (unfixed && activeTab === 'vulnerabilities') {
+			toggleUnfixed(false);
+			return;
+		}
+		showIgnored = false;
+		requestOptions = { ...requestOptions, search: '' };
+		toggleUnfixed(true);
+		urlTab.select('vulnerabilities');
 	}
 	const isLoading = $state({ refreshing: false, scanningAll: false });
 	let scanProgress = $state({ current: 0, total: 0 });
@@ -185,6 +206,7 @@
 		selectedVulnerabilityIds = [];
 		showIgnored = false;
 		fixAvailable = false;
+		unfixed = false;
 		requestOptions = {
 			...requestOptions,
 			search: vulnerabilityId,
@@ -433,7 +455,7 @@
 		/>
 	{:else if overview?.drivers.imagesScanned === 0}
 		<EmptyState icon={SearchIcon} title={m.security_not_scanned_title()} description={m.security_not_scanned_description()} />
-	{:else if !showIgnored && !fixAvailable && vulnerabilities.pagination.totalItems === 0}
+	{:else if !showIgnored && !fixAvailable && !unfixed && vulnerabilities.pagination.totalItems === 0}
 		<EmptyState icon={ShieldCheckIcon} title={m.vuln_no_vulnerabilities()} description={m.security_no_findings_description()} />
 	{:else}
 		<EmptyState title={m.common_no_results_found()} description={m.common_no_results_hint()} />
@@ -449,6 +471,14 @@
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<TabBar items={securityTabItems} onValueChange={handleTabChange} />
 				</div>
+				{#if overview?.unfixedSummary && overview.unfixedSummary.total > 0 && activeTab !== 'patches'}
+					<SecurityUnfixedHighlight
+						summary={overview.unfixedSummary}
+						total={overview.summary.total}
+						active={unfixed && activeTab === 'vulnerabilities'}
+						onToggle={handleHighlightToggle}
+					/>
+				{/if}
 				<Tabs.Content value="overview" class="mt-4">
 					{#if overview}
 						<SecurityOverview {overview} onRetry={refreshOverview} onSelectVulnerability={showVulnerability} />
@@ -488,6 +518,7 @@
 						onToggleIgnored={toggleIgnored}
 						{fixAvailable}
 						onToggleFixAvailable={ignoreUnfixed.everywhere ? undefined : toggleFixAvailable}
+						{unfixed}
 						onRetry={() => vulnerabilitiesQuery.refetch()}
 					/>
 				</Tabs.Content>

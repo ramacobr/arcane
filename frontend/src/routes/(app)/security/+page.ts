@@ -57,7 +57,7 @@ export const load: PageLoad = async ({ parent }) => {
 	}
 
 	const requestForApi = mapVulnerabilityRequest(
-		withVulnerabilityToggles(vulnerabilityRequestOptions, { showIgnored: false, fixAvailable: false })
+		withVulnerabilityToggles(vulnerabilityRequestOptions, { showIgnored: false, fixAvailable: false, unfixed: false })
 	);
 
 	const securityData = await tryCatch(
